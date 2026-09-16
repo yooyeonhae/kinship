@@ -961,46 +961,71 @@ function FamilyRoomScreen() {
                       {(() => {
                         const invite = parseGameInvite(m.content)
                         if (!invite) return null
+                        const isMyInvite = m.member_id === currentMemberId
                         return (
-                          <div className="mt-2 p-2.5 bg-surface border-2 border-primary/40 rounded-xl flex items-center justify-between gap-2 shadow-xs animate-pop">
+                          <div className="mt-2 p-2.5 bg-surface border-2 border-primary/40 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xs animate-pop">
                             <div className="flex items-center gap-2 min-w-0">
                               <span className="text-xl shrink-0">{invite.icon}</span>
                               <div className="min-w-0">
                                 <p className="text-xs font-display font-black text-primary truncate">
-                                  {invite.label} 대전 초대장
+                                  {invite.label} 대전 초대장 {isMyInvite && <span className="text-foreground-muted font-normal">(내가 보냄)</span>}
                                 </p>
                                 <p className="text-[11px] text-foreground-muted truncate">
-                                  {invite.defaultRoom}에 초대받았어요!
+                                  {isMyInvite ? '가족 멤버가 수락하면 자동으로 시작됩니다.' : `${invite.defaultRoom}에 초대받았어요!`}
                                 </p>
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                setActiveGame(invite.gameKey)
-                                if (invite.gameKey === 'wordchain' && invite.sessionId) {
-                                  setActiveJoinSessionId(invite.sessionId)
-                                }
-                                if (invite.sessionId) {
-                                  const { data } = await fetchSession(supabase, invite.sessionId)
-                                  if (data) {
-                                    if (roleOf(data, currentMemberId)) {
-                                      applySession(data)
-                                    } else {
-                                      await joinRemote(data)
+
+                            {isMyInvite ? (
+                              <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
+                                <span className="px-2.5 py-1 bg-surface-muted text-foreground-muted font-display font-bold text-[11px] rounded-lg border border-border flex items-center gap-1.5">
+                                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                                  가족 수락 대기 중
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveGame(invite.gameKey)
+                                    setTimeout(() => {
+                                      const gameEl = document.getElementById('family-game-zone')
+                                      if (gameEl) gameEl.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                                      else window.scrollTo({ top: 800, behavior: 'smooth' })
+                                    }, 100)
+                                  }}
+                                  className="px-2.5 py-1 bg-surface border border-foreground/30 text-foreground font-display font-bold text-[11px] rounded-lg active:scale-95 transition"
+                                >
+                                  대기실 가기
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  setActiveGame(invite.gameKey)
+                                  if (invite.gameKey === 'wordchain' && invite.sessionId) {
+                                    setActiveJoinSessionId(invite.sessionId)
+                                  }
+                                  if (invite.sessionId) {
+                                    const { data } = await fetchSession(supabase, invite.sessionId)
+                                    if (data) {
+                                      if (roleOf(data, currentMemberId)) {
+                                        applySession(data)
+                                      } else {
+                                        await joinRemote(data)
+                                      }
                                     }
                                   }
-                                }
-                                setTimeout(() => {
-                                  const gameEl = document.getElementById('family-game-zone')
-                                  if (gameEl) gameEl.scrollIntoView({ behavior: 'smooth' })
-                                  else window.scrollTo({ top: 800, behavior: 'smooth' })
-                                }, 150)
-                              }}
-                              className="px-3 py-1.5 bg-primary text-on-primary font-display font-black text-xs rounded-lg shadow-sticker active:scale-95 transition shrink-0"
-                            >
-                              👉 바로 입장하기
-                            </button>
+                                  setTimeout(() => {
+                                    const gameEl = document.getElementById('family-game-zone')
+                                    if (gameEl) gameEl.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                                    else window.scrollTo({ top: 800, behavior: 'smooth' })
+                                  }, 150)
+                                }}
+                                className="px-3 py-1.5 bg-primary text-on-primary font-display font-black text-xs rounded-lg shadow-sticker active:scale-95 transition shrink-0 self-end sm:self-auto"
+                              >
+                                👉 바로 입장하기
+                              </button>
+                            )}
                           </div>
                         )
                       })()}

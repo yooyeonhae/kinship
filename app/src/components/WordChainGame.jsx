@@ -94,10 +94,16 @@ export default function WordChainGame({
   const dispatchLogRef = useRef(null)
   const [dbWarning, setDbWarning] = useState(null)
 
-  // 우리가족 톡방의 [👉 바로 입장하기] 클릭 시 세션 자동 조인
+  // 우리가족 톡방의 [👉 바로 입장하기] 클릭 시 세션 자동 조인 (초대받은 상대방 가족만 수락)
   useEffect(() => {
     if (!joinSessionId) return
-    console.log('[WordChainGame] 톡방 초대 링크를 통해 바로 입장 시도:', joinSessionId)
+    // 호스트 본인이면 자가 수락을 방지하고 대기실 화면 유지
+    if (isHostRef.current && sessionIdRef.current === joinSessionId) {
+      console.log('[WordChainGame] ℹ️ 방장(호스트) 본인은 수락 대상이 아닙니다. 가족의 수락을 대기합니다.')
+      onClearJoinSession?.()
+      return
+    }
+    console.log('[WordChainGame] 톡방 초대 링크를 통해 상대방 입장 시도:', joinSessionId)
     acceptInvitation({ sessionId: joinSessionId })
     onClearJoinSession?.()
   }, [joinSessionId])
@@ -735,6 +741,11 @@ export default function WordChainGame({
   // Invitee accepts invite and directly starts the game for both players
   async function acceptInvitation(invite = pendingInvite) {
     if (!invite) return
+    // 방장 본인은 수락하지 않음 (상대방 가족이 수락해야 게임이 시작됨)
+    if (isHostRef.current && sessionIdRef.current === invite.sessionId) {
+      console.warn('[WordChainGame] ⚠️ 방장(초대자) 본인은 초대 수락 대상이 아닙니다. 가족 입장을 대기합니다.')
+      return
+    }
     setBusyRemote(true)
     console.log('[WordChainGame] 🤝 초대 수락 진행:', invite)
     try {
@@ -742,6 +753,12 @@ export default function WordChainGame({
       if (supabase && invite.sessionId && !invite.sessionId.startsWith('local_') && !invite.sessionId.startsWith('temp_')) {
         const { data } = await fetchSession(supabase, invite.sessionId)
         currentSession = data
+      }
+
+      // 방 생성자(p1) 본인이면 수락하지 않고 대기
+      if (currentSession && (currentSession.p1_member_id === currentMemberId || currentSession.state?.hostId === currentMemberId)) {
+        console.warn('[WordChainGame] ⚠️ 내가 방장인 세션입니다. 상대방 입장을 대기합니다.')
+        return
       }
 
       if (currentSession?.state?.gameOver) {
