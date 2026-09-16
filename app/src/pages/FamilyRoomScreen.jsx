@@ -292,9 +292,47 @@ function FamilyRoomScreen() {
     )
   }, [members, currentMemberId])
 
+  // 대시보드 가족 대화 로그창 스마트 자동 스크롤 관리
+  const isNearBottomRef = useRef(true)
+  const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false)
+
+  const scrollToBottom = useCallback((behavior = 'smooth') => {
+    if (!chatLogRef.current) return
+    const el = chatLogRef.current
+    // 1차: requestAnimationFrame으로 렌더링 직후 부드러운 스크롤
+    requestAnimationFrame(() => {
+      if (!el) return
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior,
+      })
+      // 2차: 이미지·초대장 등 리플로우/레이아웃 지연 완료 후 높이 재측정 보정
+      setTimeout(() => {
+        if (el) {
+          el.scrollTop = el.scrollHeight
+        }
+      }, 70)
+    })
+  }, [])
+
+  // 사용자의 스크롤 위치 감지: 바닥에서 80px 이내면 '맨 아래 보고 있음'으로 판단
+  const handleChatScroll = useCallback(() => {
+    if (!chatLogRef.current) return
+    const { scrollTop, scrollHeight, clientHeight } = chatLogRef.current
+    const distanceToBottom = scrollHeight - scrollTop - clientHeight
+    const nearBottom = distanceToBottom <= 80
+    isNearBottomRef.current = nearBottom
+    // 위로 스크롤해서 이전 대화를 보는 중일 때 최신 대화 보기 버튼 노출
+    setShowScrollBottomBtn(!nearBottom && messages.length > 2)
+  }, [messages.length])
+
+  // 메시지 목록 갱신 또는 초기 로딩 완료 시 자동 스크롤
   useEffect(() => {
-    if (chatLogRef.current) chatLogRef.current.scrollTop = chatLogRef.current.scrollHeight
-  }, [messages])
+    if (chatLoading) return
+    if (isNearBottomRef.current) {
+      scrollToBottom(messages.length <= 1 ? 'auto' : 'smooth')
+    }
+  }, [messages, chatLoading, scrollToBottom])
 
 
 
@@ -442,6 +480,11 @@ function FamilyRoomScreen() {
     setErrorMsg('')
     setChatInput('')
     setMessages((prev) => [...prev, data])
+    // 본인이 메시지를 보낸 직후에는 무조건 맨 아래로 부드럽게 스크롤
+    isNearBottomRef.current = true
+    setShowScrollBottomBtn(false)
+    scrollToBottom('smooth')
+
     channelRef.current?.send({ type: 'broadcast', event: CHAT_EVENT, payload: data })
     // 앱을 닫아둔 가족은 Broadcast로는 알 수 없다. 휴대폰 알림창은 푸시로만 뜬다.
     notifyFamily({ familyId, senderName: memberName(chatSenderId), excludeMemberId: chatSenderId })
@@ -918,79 +961,102 @@ function FamilyRoomScreen() {
         <div className="border-t border-dashed border-border mb-3" aria-hidden="true"></div>
         {/* 지워지는 규칙을 적어두지 않으면 "어제 얘기가 왜 없지"가 된다 */}
         <p className="text-[11px] text-foreground-muted mb-2">대화는 7일이 지나면 자동으로 지워져요.</p>
-        <div ref={chatLogRef} className="flex flex-col gap-3 max-h-64 overflow-y-auto mb-3 pr-1">
-          {chatLoading ? (
-            <p className="text-foreground-muted text-[14px]">대화를 불러오는 중...</p>
-          ) : messages.length === 0 ? (
-            <p className="text-foreground-muted text-[14px]">아직 대화가 없어요. 먼저 말을 걸어보세요.</p>
-          ) : (
-            messages.map((m) => {
-              const time = formatChatTime(m.created_at)
-              const token = colorTokenForMember(members, m.member_id)
-              return (
-                <div key={m.message_id} className="flex items-start gap-2">
-                  <span
-                    className={`w-7 h-7 rounded-full ${MEMBER_BG_CLASS[token]} ring-2 ring-surface shadow-soft flex items-center justify-center text-[14px] shrink-0`}
-                  >
-                    <span aria-hidden="true">
-                      {characterOf(members.find((x) => x.member_id === m.member_id)) }
+        <div className="relative">
+          <div
+            ref={chatLogRef}
+            onScroll={handleChatScroll}
+            className="flex flex-col gap-3 max-h-64 overflow-y-auto mb-3 pr-1 scroll-smooth"
+          >
+            {chatLoading ? (
+              <p className="text-foreground-muted text-[14px]">대화를 불러오는 중...</p>
+            ) : messages.length === 0 ? (
+              <p className="text-foreground-muted text-[14px]">아직 대화가 없어요. 먼저 말을 걸어보세요.</p>
+            ) : (
+              messages.map((m) => {
+                const time = formatChatTime(m.created_at)
+                const token = colorTokenForMember(members, m.member_id)
+                return (
+                  <div key={m.message_id} className="flex items-start gap-2">
+                    <span
+                      className={`w-7 h-7 rounded-full ${MEMBER_BG_CLASS[token]} ring-2 ring-surface shadow-soft flex items-center justify-center text-[14px] shrink-0`}
+                    >
+                      <span aria-hidden="true">
+                        {characterOf(members.find((x) => x.member_id === m.member_id)) }
+                      </span>
                     </span>
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[12px] font-display font-bold text-foreground-muted mb-1">{m.sender_name}</p>
-                    <div className="inline-block bg-tape-yellow/70 rounded-lg rounded-tl-none px-3 py-2 max-w-full">
-                      <p className="text-[14px] leading-[20px] text-foreground break-words">
-                        {m.content?.replace(/\s*\[sid:[^\]]+\]/, '')}
-                      </p>
-                    </div>
-                    {(() => {
-                      const invite = parseGameInvite(m.content)
-                      if (!invite) return null
-                      return (
-                        <div className="mt-2 p-2.5 bg-surface border-2 border-primary/40 rounded-xl flex items-center justify-between gap-2 shadow-xs animate-pop">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-xl shrink-0">{invite.icon}</span>
-                            <div className="min-w-0">
-                              <p className="text-xs font-display font-black text-primary truncate">
-                                {invite.label} 대전 초대장
-                              </p>
-                              <p className="text-[11px] text-foreground-muted truncate">
-                                {invite.defaultRoom}에 초대받았어요!
-                              </p>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[12px] font-display font-bold text-foreground-muted mb-1">{m.sender_name}</p>
+                      <div className="inline-block bg-tape-yellow/70 rounded-lg rounded-tl-none px-3 py-2 max-w-full">
+                        <p className="text-[14px] leading-[20px] text-foreground break-words">
+                          {m.content?.replace(/\s*\[sid:[^\]]+\]/, '')}
+                        </p>
+                      </div>
+                      {(() => {
+                        const invite = parseGameInvite(m.content)
+                        if (!invite) return null
+                        return (
+                          <div className="mt-2 p-2.5 bg-surface border-2 border-primary/40 rounded-xl flex items-center justify-between gap-2 shadow-xs animate-pop">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-xl shrink-0">{invite.icon}</span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-display font-black text-primary truncate">
+                                  {invite.label} 대전 초대장
+                                </p>
+                                <p className="text-[11px] text-foreground-muted truncate">
+                                  {invite.defaultRoom}에 초대받았어요!
+                                </p>
+                              </div>
                             </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              setActiveGame(invite.gameKey)
-                              if (invite.sessionId) {
-                                const { data } = await fetchSession(supabase, invite.sessionId)
-                                if (data) {
-                                  if (roleOf(data, currentMemberId)) {
-                                    applySession(data)
-                                  } else {
-                                    await joinRemote(data)
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                setActiveGame(invite.gameKey)
+                                if (invite.sessionId) {
+                                  const { data } = await fetchSession(supabase, invite.sessionId)
+                                  if (data) {
+                                    if (roleOf(data, currentMemberId)) {
+                                      applySession(data)
+                                    } else {
+                                      await joinRemote(data)
+                                    }
                                   }
                                 }
-                              }
-                              setTimeout(() => {
-                                const gameEl = document.getElementById('family-game-zone')
-                                if (gameEl) gameEl.scrollIntoView({ behavior: 'smooth' })
-                                else window.scrollTo({ top: 800, behavior: 'smooth' })
-                              }, 150)
-                            }}
-                            className="px-3 py-1.5 bg-primary text-on-primary font-display font-black text-xs rounded-lg shadow-sticker active:scale-95 transition shrink-0"
-                          >
-                            👉 바로 입장하기
-                          </button>
-                        </div>
-                      )
-                    })()}
-                    {time && <p className="text-[11px] text-foreground-muted mt-1">{time}</p>}
+                                setTimeout(() => {
+                                  const gameEl = document.getElementById('family-game-zone')
+                                  if (gameEl) gameEl.scrollIntoView({ behavior: 'smooth' })
+                                  else window.scrollTo({ top: 800, behavior: 'smooth' })
+                                }, 150)
+                              }}
+                              className="px-3 py-1.5 bg-primary text-on-primary font-display font-black text-xs rounded-lg shadow-sticker active:scale-95 transition shrink-0"
+                            >
+                              👉 바로 입장하기
+                            </button>
+                          </div>
+                        )
+                      })()}
+                      {time && <p className="text-[11px] text-foreground-muted mt-1">{time}</p>}
+                    </div>
                   </div>
-                </div>
-              )
-            })
+                )
+              })
+            )}
+          </div>
+
+          {/* 위로 스크롤해 이전 기록을 읽는 중일 때 최신 대화로 원클릭 복귀하는 플로팅 칩 */}
+          {showScrollBottomBtn && (
+            <button
+              type="button"
+              onClick={() => {
+                isNearBottomRef.current = true
+                setShowScrollBottomBtn(false)
+                scrollToBottom('smooth')
+              }}
+              className="absolute bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 bg-primary text-on-primary rounded-full text-xs font-display font-bold shadow-sticker flex items-center gap-1.5 animate-bounce z-10 active:scale-95 transition"
+              aria-label="최신 메시지로 스크롤"
+            >
+              <i className="ph-bold ph-arrow-down text-xs"></i>
+              <span>최신 대화 보기</span>
+            </button>
           )}
         </div>
         <form onSubmit={handleChatSubmit} className="flex items-center gap-2">

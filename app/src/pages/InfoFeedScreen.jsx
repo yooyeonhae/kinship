@@ -6,6 +6,7 @@ import ScienceTriviaCard from '../components/infofeed/ScienceTriviaCard'
 import KoreanWordsCard from '../components/infofeed/KoreanWordsCard'
 import EnglishWordCard from '../components/infofeed/EnglishWordCard'
 import QuizAndThoughtCard from '../components/infofeed/QuizAndThoughtCard'
+import ArticleReaderModal from '../components/infofeed/ArticleReaderModal'
 
 // 성인/부모 기본 카테고리 (경제, 주식, 정책, 스포츠)
 export const DEFAULT_ADULT_CATEGORIES = [
@@ -121,6 +122,36 @@ function InfoFeedScreen() {
   const [categories, setCategories] = useState(() => loadCategoriesFromLocal(currentMemberId, isChild))
   const [categoryInput, setCategoryInput] = useState('')
   const [feeds, setFeeds] = useState({})
+  const [selectedArticle, setSelectedArticle] = useState(null)
+  const [selectedCategoryLabel, setSelectedCategoryLabel] = useState('')
+
+  function handleOpenArticle(item, categoryLabel) {
+    setSelectedArticle(item)
+    setSelectedCategoryLabel(categoryLabel)
+    try {
+      window.history.pushState({ articleOpen: true }, '')
+    } catch {}
+  }
+
+  function handleCloseArticle() {
+    setSelectedArticle(null)
+    setSelectedCategoryLabel('')
+    try {
+      if (window.history.state?.articleOpen) {
+        window.history.back()
+      }
+    } catch {}
+  }
+
+  // 모바일/브라우저 뒤로가기 제스처 시 앱을 이탈하지 않고 기사 뷰어만 닫히도록 연동
+  useEffect(() => {
+    const onPopState = () => {
+      setSelectedArticle(null)
+      setSelectedCategoryLabel('')
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
 
   // 사용자 전환(로그인 변경/아이-부모 전환) 시 해당 멤버의 카테고리 로드
   useEffect(() => {
@@ -421,16 +452,15 @@ function InfoFeedScreen() {
                       <p className="text-[13px] text-foreground-muted py-2">{feed.error}</p>
                     )}
                     {feed.items.map((item) => (
-                      <a
+                      <button
                         key={item.id}
-                        href={item.link}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-start gap-2 py-2 border-t border-border first:border-t-0 active:opacity-60 transition duration-150"
+                        type="button"
+                        onClick={() => handleOpenArticle(item, cat.label)}
+                        className="w-full text-left flex items-start gap-2 py-2 px-1 rounded-lg border-t border-border first:border-t-0 hover:bg-surface-muted/60 active:opacity-60 transition duration-150 group"
                       >
-                        <i className="ph-fill ph-circle text-[6px] text-primary mt-2 shrink-0"></i>
+                        <i className="ph-fill ph-circle text-[6px] text-primary mt-2 shrink-0 group-hover:scale-125 transition"></i>
                         <div className="flex-1 min-w-0">
-                          <p className="text-[14.5px] leading-[21px] font-medium text-foreground line-clamp-2">
+                          <p className="text-[14.5px] leading-[21px] font-medium text-foreground line-clamp-2 group-hover:text-primary transition">
                             {item.title}
                           </p>
                           <p className="text-[11px] text-foreground-muted mt-0.5">
@@ -438,8 +468,8 @@ function InfoFeedScreen() {
                             {item.date ? ` · ${item.date}` : ''}
                           </p>
                         </div>
-                        <i className="ph-bold ph-arrow-up-right text-xs text-foreground-muted mt-1 shrink-0"></i>
-                      </a>
+                        <i className="ph-bold ph-caret-right text-xs text-foreground-muted group-hover:text-primary group-hover:translate-x-0.5 mt-1 shrink-0 transition"></i>
+                      </button>
                     ))}
                     {manualItems.map((item) => (
                       <div
@@ -546,6 +576,15 @@ function InfoFeedScreen() {
       </div>
 
       <div className="flex-1"></div>
+
+      {/* 인앱 기사 리더 뷰어 (하단바는 유지되고 화면 안에서 편안하게 기사 열람) */}
+      {selectedArticle && (
+        <ArticleReaderModal
+          article={selectedArticle}
+          categoryLabel={selectedCategoryLabel}
+          onClose={handleCloseArticle}
+        />
+      )}
     </>
   )
 }

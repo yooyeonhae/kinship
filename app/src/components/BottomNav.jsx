@@ -28,7 +28,7 @@ function BottomNav() {
   ]
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-surface border-t border-border">
+    <nav className="fixed bottom-0 left-0 right-0 bg-surface border-t border-border z-40">
       <div className="max-w-md mx-auto grid grid-cols-5">
         {tabs.map((tab) => {
           const active = tab.matches(pathname)

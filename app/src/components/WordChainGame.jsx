@@ -90,7 +90,18 @@ export default function WordChainGame({
   const [invitedMembers, setInvitedMembers] = useState([])
   const [pendingInvite, setPendingInvite] = useState(null)
   const [dispatchLogs, setDispatchLogs] = useState([])
+  const dispatchLogRef = useRef(null)
   const [dbWarning, setDbWarning] = useState(null)
+
+  useEffect(() => {
+    if (dispatchLogRef.current) {
+      requestAnimationFrame(() => {
+        if (dispatchLogRef.current) {
+          dispatchLogRef.current.scrollTop = dispatchLogRef.current.scrollHeight
+        }
+      })
+    }
+  }, [dispatchLogs])
   const [dismissedInviteIds, setDismissedInviteIds] = useState(new Set())
   const [inviteToast, setInviteToast] = useState(null)
   const [busyRemote, setBusyRemote] = useState(false)
@@ -1788,7 +1799,7 @@ export default function WordChainGame({
                   </span>
                   <span className="text-[11px] font-normal text-foreground-muted">실시간 확인</span>
                 </div>
-                <div className="flex flex-col gap-1.5">
+                <div ref={dispatchLogRef} className="flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-1 scroll-smooth">
                   {dispatchLogs.map((log, idx) => (
                     <div key={idx} className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1.5 min-w-0">

@@ -118,18 +118,42 @@ function ChatBot() {
   const logRef = useRef(null)
   const inputRef = useRef(null)
 
+  const scrollToBottom = useCallback((behavior = 'smooth') => {
+    if (!logRef.current) return
+    const el = logRef.current
+    requestAnimationFrame(() => {
+      if (!el) return
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior,
+      })
+      setTimeout(() => {
+        if (el) el.scrollTop = el.scrollHeight
+      }, 50)
+    })
+  }, [])
+
   useEffect(() => {
     try {
       sessionStorage.setItem(LOG_KEY, JSON.stringify(log.slice(-40)))
     } catch {
       // 저장 실패가 대화 자체를 막을 이유는 없다
     }
-    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
-  }, [log])
+    scrollToBottom('smooth')
+  }, [log, scrollToBottom])
 
   useEffect(() => {
-    if (open) inputRef.current?.focus()
-  }, [open])
+    if (open) {
+      scrollToBottom('auto')
+      inputRef.current?.focus()
+    }
+  }, [open, scrollToBottom])
+
+  useEffect(() => {
+    if (busy) {
+      scrollToBottom('smooth')
+    }
+  }, [busy, scrollToBottom])
 
   const findMember = useCallback(
     (text) => members.find((m) => m.name && text.includes(m.name)) || null,
@@ -321,7 +345,7 @@ function ChatBot() {
               </button>
             </div>
 
-            <div ref={logRef} className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-2">
+            <div ref={logRef} className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-2 scroll-smooth">
               {log.map((m, i) => (
                 <div
                   key={i}

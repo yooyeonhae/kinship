@@ -110,7 +110,9 @@ export default async function handler(req, res) {
       title,
       source: sourceFromLink(raw.originallink || raw.link),
       date: formatDate(raw.pubDate),
+      description: decode(raw.description || ''),
       link: raw.link,
+      originallink: raw.originallink || raw.link,
     })
     if (items.length >= limit) break
   }

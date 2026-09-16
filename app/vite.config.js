@@ -8,6 +8,7 @@ const API_ROUTES = new Set([
   '/api/weather',
   '/api/tour',
   '/api/news',
+  '/api/article',
   '/api/linkmeta',
   '/api/push',
   '/api/classify-outfit',
