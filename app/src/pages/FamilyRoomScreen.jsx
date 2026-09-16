@@ -236,7 +236,7 @@ function FamilyRoomScreen() {
   const [needsMigration, setNeedsMigration] = useState(false)
   const chatLogRef = useRef(null)
   const channelRef = useRef(null)
-  const [topInvite, setTopInvite] = useState(null)
+  const [activeJoinSessionId, setActiveJoinSessionId] = useState(null)
   const [inviteModalGame, setInviteModalGame] = useState(null) // 초대 모달 열린 게임 키
   const [selectedInviteTarget, setSelectedInviteTarget] = useState('') // 초대 대상 멤버 ID (빈 문자열이면 전체 가족)
   const [inviteError, setInviteError] = useState('') // 초대 모달 전용 에러 메시지
@@ -252,9 +252,12 @@ function FamilyRoomScreen() {
   const [activeGame, setActiveGame] = useState('wordchain')
 
   const [chain, setChain] = useState(newWordChainState)
-  const [wordInput, setWordInput] = useState('')
   const [bingo, setBingo] = useState(newBingoState)
   const [puzzle, setPuzzle] = useState(newWorldPuzzleState)
+  const puzzleRef = useRef(puzzle)
+  useEffect(() => {
+    puzzleRef.current = puzzle
+  }, [puzzle])
   const [updown, setUpdown] = useState(newUpdownState)
   const [updownGuess, setUpdownGuess] = useState('')
 
@@ -438,11 +441,7 @@ function FamilyRoomScreen() {
         else setSession(null)
       })
       .on('broadcast', { event: 'game:invite' }, ({ payload }) => {
-        console.log('[FamilyRoom Screen] 실시간 게임 초대 수신:', payload)
-        const isInvited = !payload?.invitedMemberIds?.length || payload?.invitedMemberIds?.includes(currentMemberId)
-        if (isInvited && payload?.hostId !== currentMemberId) {
-          setTopInvite(payload)
-        }
+        console.log('[FamilyRoom Screen] 실시간 게임 초대 수신 (우리가족 톡방으로 입장 가능):', payload)
       })
       .on('broadcast', { event: 'game:leave' }, ({ payload }) => {
         console.log('[FamilyRoom Screen] 실시간 게임 퇴장 수신:', payload)
@@ -582,12 +581,33 @@ function FamilyRoomScreen() {
   const applySession = useCallback(
     (row) => {
       if (!row) return
-      lastSyncedRef.current = JSON.stringify(row.state)
       setSession(row)
       setActiveGame(row.game_key)
+
+      // 세계여행 퍼즐킹은 각자의 창에서 독립적으로 맞추는 대결이므로,
+      // 상대방이 보낸 판에서 내 역할(myRole)의 타일과 진행 상황은 로컬 최신값을 보존한다.
+      if (row.game_key === 'worldpuzzle' && row.state) {
+        const myRole = roleOf(row, currentMemberId)
+        if (myRole === 'p1' || myRole === 'p2') {
+          const oppRole = myRole === 'p1' ? 'p2' : 'p1'
+          const localPuzzle = puzzleRef.current
+          const mergedState = {
+            ...row.state,
+            [myRole]: localPuzzle?.[myRole] || row.state[myRole],
+            [oppRole]: row.state[oppRole] || localPuzzle?.[oppRole],
+            // 화면의 activeTiles 계산을 위해 내 로컬 타일 우선 보존
+            tiles: localPuzzle?.[myRole]?.tiles || localPuzzle?.tiles || row.state[myRole]?.tiles,
+          }
+          setPuzzle(mergedState)
+          lastSyncedRef.current = JSON.stringify(mergedState)
+          return
+        }
+      }
+
+      lastSyncedRef.current = JSON.stringify(row.state)
       setStateFor(row.game_key, row.state)
     },
-    [setStateFor]
+    [setStateFor, currentMemberId]
   )
 
   async function startRemote(gameKey, targetMemberId = null) {
@@ -865,59 +885,6 @@ function FamilyRoomScreen() {
         <p className="text-foreground-muted text-[13px] leading-[18px] mt-1">부모님이 잠깐 자리를 비워도 가족끼리 대화하고 같이 놀 수 있어요.</p>
       </div>
 
-      {topInvite && (
-        <div className="bg-primary text-on-primary border-2 border-foreground rounded-xl shadow-sticker p-3.5 mb-5 flex items-center justify-between gap-3 animate-pop">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-2xl shrink-0">{topInvite.hostAvatar || '💌'}</span>
-            <div className="min-w-0">
-              <p className="font-display font-black text-sm truncate">
-                💌 {topInvite.hostName}님이 대전 방으로 초대했어요!
-              </p>
-              <p className="text-xs opacity-90 truncate">
-                방 이름: <strong>{topInvite.roomName || '가족 대전'}</strong>
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={async () => {
-                const targetKey = topInvite.gameKey || 'wordchain'
-                setActiveGame(targetKey)
-                const sId = topInvite.sessionId
-                setTopInvite(null)
-                if (sId) {
-                  const { data } = await fetchSession(supabase, sId)
-                  if (data) {
-                    if (roleOf(data, currentMemberId)) {
-                      applySession(data)
-                    } else {
-                      await joinRemote(data)
-                    }
-                  }
-                }
-                setTimeout(() => {
-                  const gameEl = document.getElementById('family-game-zone')
-                  if (gameEl) gameEl.scrollIntoView({ behavior: 'smooth' })
-                  else window.scrollTo({ top: 800, behavior: 'smooth' })
-                }, 150)
-              }}
-              className="px-3.5 py-2 bg-tape-yellow text-foreground font-display font-black text-xs rounded-lg shadow-sticker active:scale-95 transition"
-            >
-              👉 수락 & 입장
-            </button>
-            <button
-              type="button"
-              onClick={() => setTopInvite(null)}
-              className="p-1 text-on-primary/70 hover:text-on-primary text-xs"
-              title="닫기"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
-
       {needsMigration && (
         <div className="bg-destructive/10 border border-destructive rounded-md px-4 py-3 mb-4">
           <p className="text-[13px] text-destructive leading-[19px]">
@@ -1011,6 +978,9 @@ function FamilyRoomScreen() {
                               type="button"
                               onClick={async () => {
                                 setActiveGame(invite.gameKey)
+                                if (invite.gameKey === 'wordchain' && invite.sessionId) {
+                                  setActiveJoinSessionId(invite.sessionId)
+                                }
                                 if (invite.sessionId) {
                                   const { data } = await fetchSession(supabase, invite.sessionId)
                                   if (data) {
@@ -1280,7 +1250,19 @@ function FamilyRoomScreen() {
             <button
               key={tab.key}
               type="button"
-              onClick={() => !session && setActiveGame(tab.key)}
+              onClick={() => {
+                if (session) return
+                if (activeGame === tab.key) return
+                const isBingoInProgress = activeGame === 'bingo' && !bingo.winner && (bingo.boards?.p1?.some((c) => c.marked) || bingo.boards?.p2?.some((c) => c.marked))
+                const isUpdownInProgress = activeGame === 'updown' && !updown.winner && updown.history?.length > 0
+                const isPuzzleInProgress = activeGame === 'worldpuzzle' && !puzzle.winner && (puzzle.p1?.moves > 0 || puzzle.moves > 0)
+                if (isBingoInProgress || isUpdownInProgress || isPuzzleInProgress) {
+                  if (!window.confirm('현재 게임이 진행 중입니다. 다른 게임으로 전환하시겠습니까?\n진행 중인 내용은 초기화될 수 있습니다.')) {
+                    return
+                  }
+                }
+                setActiveGame(tab.key)
+              }}
               disabled={Boolean(session) && session.game_key !== tab.key}
               className={`game-tab relative flex flex-col items-start gap-1 ${tab.bgClass} border border-border rounded-md p-3 text-left transition duration-150`}
               data-active={activeGame === tab.key}
@@ -1301,6 +1283,8 @@ function FamilyRoomScreen() {
             members={members}
             onlineIds={onlineIds}
             currentMemberId={currentMemberId}
+            joinSessionId={activeJoinSessionId}
+            onClearJoinSession={() => setActiveJoinSessionId(null)}
             onRecordWinner={(winnerId) =>
               finishRound(
                 'wordchain',
@@ -1373,7 +1357,15 @@ function FamilyRoomScreen() {
             </p>
             <button
               type="button"
-              onClick={() => setBingo((prev) => newBingoState(prev.winner === 'p1' ? 'p2' : 'p1'))}
+              onClick={() => {
+                const isBingoInProgress = !bingo.winner && (bingo.boards?.p1?.some((c) => c.marked) || bingo.boards?.p2?.some((c) => c.marked))
+                if (isBingoInProgress) {
+                  if (!window.confirm('정말 새 게임을 시작할까요?\n현재 진행 중인 빙고 게임이 초기화됩니다.')) {
+                    return
+                  }
+                }
+                setBingo((prev) => newBingoState(prev.winner === 'p1' ? 'p2' : 'p1'))
+              }}
               className="w-full bg-surface-muted border border-border rounded-md py-2.5 font-display font-bold text-[14px] active:scale-[0.97] transition duration-150"
             >
               새 게임
@@ -1473,7 +1465,15 @@ function FamilyRoomScreen() {
             </p>
             <button
               type="button"
-              onClick={resetUpdown}
+              onClick={() => {
+                const isUpdownInProgress = !updown.winner && updown.history?.length > 0
+                if (isUpdownInProgress) {
+                  if (!window.confirm('정말 새 게임을 시작할까요?\n현재 진행 중인 숫자 맞히기 게임이 초기화됩니다.')) {
+                    return
+                  }
+                }
+                resetUpdown()
+              }}
               className="w-full bg-surface-muted border border-border rounded-md py-2.5 font-display font-bold text-[14px] active:scale-[0.97] transition duration-150"
             >
               새 게임

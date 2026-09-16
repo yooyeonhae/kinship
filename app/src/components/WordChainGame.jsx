@@ -18,7 +18,6 @@ import {
   GAME_EVENT,
   createSession,
   loadSessions,
-  joinSession,
   pushState,
   fetchSession,
   leaveSession,
@@ -58,6 +57,8 @@ export default function WordChainGame({
   members = [],
   onlineIds = [],
   currentMemberId = '',
+  joinSessionId = null,
+  onClearJoinSession = () => {},
   onRecordWinner = () => {},
 }) {
   const currentMember = members.find((m) => m.member_id === currentMemberId) || members[0] || { name: '나', member_id: currentMemberId }
@@ -92,6 +93,14 @@ export default function WordChainGame({
   const [dispatchLogs, setDispatchLogs] = useState([])
   const dispatchLogRef = useRef(null)
   const [dbWarning, setDbWarning] = useState(null)
+
+  // 우리가족 톡방의 [👉 바로 입장하기] 클릭 시 세션 자동 조인
+  useEffect(() => {
+    if (!joinSessionId) return
+    console.log('[WordChainGame] 톡방 초대 링크를 통해 바로 입장 시도:', joinSessionId)
+    acceptInvitation({ sessionId: joinSessionId })
+    onClearJoinSession?.()
+  }, [joinSessionId])
 
   useEffect(() => {
     if (dispatchLogRef.current) {
@@ -652,7 +661,7 @@ export default function WordChainGame({
       if (supabase && familyId) {
         console.log('[WordChainGame] 🚀 [2/4] 가족 단체 톡방에 초대 메시지 발송 시도...')
         addLog('2. 가족 톡방 초대 메시지', 'pending', '가족 톡방에 등록 중...')
-        const inviteChatContent = `🎮 [끝말잇기 초대] '${finalRoomName}' 방으로 초대합니다! (초대 대상: ${invitedNames || '가족'})`
+        const inviteChatContent = `🎮 [끝말잇기 초대] '${finalRoomName}' 방으로 초대합니다! (초대 대상: ${invitedNames || '가족'}) [sid:${activeSessionId}]`
         const chatRes = await sendChat(supabase, {
           familyId,
           memberId: currentMemberId,
@@ -1043,16 +1052,14 @@ export default function WordChainGame({
     handleOpenCreateModal()
   }
 
-  // Dismiss Invitation
-  function dismissInvitation() {
-    if (pendingInvite) {
-      setDismissedInviteIds((prev) => new Set([...prev, pendingInvite.sessionId]))
-      setPendingInvite(null)
-    }
-  }
 
   // Leave Waiting Room / Exit to Lobby (unified)
   async function handleExitToLobby() {
+    if (inGame && !gameOver) {
+      if (!window.confirm('정말 게임을 종료하고 로비로 나갈까요?\n현재 진행 중인 대전이 중단됩니다.')) {
+        return
+      }
+    }
     const currentSession = sessionIdRef.current
     const host = isHostRef.current
     if (currentSession && gameMode !== 'bot') {
@@ -1580,47 +1587,6 @@ export default function WordChainGame({
           >
             ✕
           </button>
-        </div>
-      )}
-
-      {/* ── 💌 INCOMING INVITATION BANNER (초대받은 사람에게 즉시 표시) ── */}
-      {pendingInvite && !inGame && !inWaitingRoom && (
-        <div className="bg-gradient-to-r from-amber-500 via-rose-500 to-primary p-4 sm:p-5 rounded-2xl text-white shadow-sticker border-4 border-foreground mb-1 animate-pop">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="text-4xl">{pendingInvite.hostAvatar}</span>
-              <div>
-                <span className="px-2.5 py-0.5 bg-white/20 rounded-full text-xs font-extrabold">
-                  💌 게임 초대장 도착!
-                </span>
-                <h4 className="text-base sm:text-lg font-display font-black mt-1">
-                  <strong>{pendingInvite.hostName}</strong> 님이{' '}
-                  <span className="underline decoration-tape-yellow">'{pendingInvite.roomName}'</span>에 초대했어요!
-                </h4>
-                <p className="text-xs text-white/90 mt-0.5">
-                  참가 가족: {pendingInvite.invitedNames} · 턴 제한 {pendingInvite.turnDuration}초
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={() => acceptInvitation(pendingInvite)}
-                disabled={busyRemote}
-                className="flex-1 sm:flex-none px-5 py-3 bg-surface text-foreground font-display font-black text-sm rounded-xl border-2 border-foreground shadow-sticker active:scale-95 transition disabled:opacity-50"
-              >
-                ✅ 초대 수락 & 방 입장
-              </button>
-              <button
-                type="button"
-                onClick={dismissInvitation}
-                className="px-3.5 py-3 bg-black/25 text-white font-bold text-xs rounded-xl hover:bg-black/40 transition"
-              >
-                거절
-              </button>
-            </div>
-          </div>
         </div>
       )}
 

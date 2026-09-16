@@ -168,6 +168,12 @@ export default function WorldPuzzleGame({
   // 모드 전환 (로컬 모드일 때만 허용)
   const handleSwitchMode = (newMode) => {
     if (mode === newMode || isRemote) return
+    const isPuzzleInProgress = !state?.winner && !isComplete && activeMoves > 0
+    if (isPuzzleInProgress) {
+      if (!window.confirm('모드를 변경하면 현재 퍼즐이 초기화됩니다. 변경하시겠습니까?')) {
+        return
+      }
+    }
     const newTiles = shuffleTiles(3)
     setSelectedIdx(null)
     setElapsedSeconds(0)
@@ -347,6 +353,13 @@ export default function WorldPuzzleGame({
 
   // 내 퍼즐 판만 다시 섞기 (상대방 판은 절대 건드리지 않고 각자 독립 보장)
   const handleShuffle = () => {
+    const isPuzzleInProgress = !state?.winner && !isComplete && activeMoves > 0
+    if (isPuzzleInProgress) {
+      if (!window.confirm('현재 진행 중인 퍼즐을 다시 섞으시겠습니까?\n이동 횟수와 진행 시간이 초기화됩니다.')) {
+        return
+      }
+    }
+
     const newTiles = shuffleTiles(gridSize)
     setSelectedIdx(null)
     setElapsedSeconds(0)
@@ -405,6 +418,13 @@ export default function WorldPuzzleGame({
 
   // 여행지 변경 (이전 / 다음)
   const handleChangeLandmark = (step) => {
+    const isPuzzleInProgress = !state?.winner && !isComplete && activeMoves > 0
+    if (isPuzzleInProgress) {
+      if (!window.confirm('퍼즐을 맞추는 중입니다. 다른 여행지로 이동하시겠습니까?\n현재 진행 중인 퍼즐이 초기화됩니다.')) {
+        return
+      }
+    }
+
     const curIndex = WORLD_LANDMARKS.findIndex((l) => l.id === landmark.id)
     let nextIndex = curIndex + step
     if (nextIndex < 0) nextIndex = WORLD_LANDMARKS.length - 1
