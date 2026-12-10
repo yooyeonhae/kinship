@@ -19,6 +19,50 @@ function readParentAuth() {
   }
 }
 
+// 온보딩에서 고른 띠(avatar)는 create_family(p_members)로 넘어간다. 그런데 한동안
+// create_family()가 avatar를 members에 넣지 않아, 고른 띠가 버려지고 홈·PIN 화면에는
+// 이름 해시로 만든 엉뚱한 동물이 보였다(지금은 SQL도 고쳤다).
+// 구버전 함수가 남아 있는 DB에서도 바로 고쳐지도록, 가족을 만든 직후 빠진 띠를 채워 넣는다.
+// 이미 저장되어 있다면 읽어보기만 하고 아무것도 쓰지 않는다.
+async function fillMissingAvatars(familyId, drafts) {
+  try {
+    const wanted = drafts.filter((m) => m.avatar)
+    if (!wanted.length) return
+
+    setIdentity({ familyId, memberId: null, parentToken: null })
+    const { data: rows, error } = await supabase
+      .from('members')
+      .select('member_id, name, role, avatar')
+      .eq('family_id', familyId)
+      .order('created_at')
+      .order('member_id')
+    if (error || !rows?.length) return
+    if (!rows.some((row) => !row.avatar)) return
+
+    // 새 가족에는 아직 PIN이 없으므로 부모는 is_parent() 권한을 갖는다(첫 부모와 같은 조건).
+    const acting = rows.find((row) => row.role === 'parent')
+    if (!acting) return
+    setIdentity({ familyId, memberId: acting.member_id, parentToken: null })
+
+    // 이름·역할은 같고 띠만 빠진 구성원을 초안과 짝지어 채운다.
+    const pool = [...wanted]
+    for (const row of rows.filter((r) => !r.avatar)) {
+      const idx = pool.findIndex((d) => d.name === row.name && d.role === row.role)
+      if (idx === -1) continue
+      const [draft] = pool.splice(idx, 1)
+      await supabase.rpc('update_family_member', {
+        p_member_id: row.member_id,
+        p_name: row.name,
+        p_role: row.role,
+        p_avatar: draft.avatar,
+      })
+    }
+  } catch {
+    // 띠를 채우지 못해도 가족은 이미 만들어졌다. 여기서 실패를 던지면
+    // 온보딩이 '가족 생성 실패'로 보이고, 다시 시도하면 이름 중복에 걸린다.
+  }
+}
+
 export function FamilyProvider({ children }) {
   const [familyId, setFamilyId] = useState(() => localStorage.getItem(FAMILY_ID_KEY))
   // "지금 누구로 앱을 쓰는 중인지". 자기신고값이므로 자녀 수준 동작에만 근거가 된다.
@@ -141,6 +185,9 @@ export function FamilyProvider({ children }) {
     if (!data?.ok) throw new Error(data?.error || 'create_family_failed')
 
     localStorage.setItem(FAMILY_ID_KEY, data.family_id)
+    // 고른 띠가 저장되었는지 확인하고, 빠졌으면(구버전 create_family 함수) 채워 넣는다.
+    // setFamilyId보다 먼저 끝내야 이어지는 reload()가 채워진 값을 읽는다.
+    await fillMissingAvatars(data.family_id, memberDrafts)
     setFamilyId(data.family_id)
     return data.family_id
   }, [])
@@ -181,6 +228,15 @@ export function FamilyProvider({ children }) {
     await supabase.rpc('parent_logout')
     clearParentAuth()
   }, [clearParentAuth])
+
+  // 이 부모가 PIN을 정해 두었는지 물어보는 읽기 전용 RPC.
+  // parent_login()으로 짐작하면 틀린 PIN 한 번이 실패 횟수로 쌓이므로 따로 둘다.
+  // 함수가 아직 DB에 없으면(마이그레이션 전) null을 돌려주고, 화면은 기존 동작을 유지한다.
+  const parentPinStatus = useCallback(async (memberId) => {
+    const { data, error } = await supabase.rpc('parent_pin_status', { p_member_id: memberId })
+    if (error || !data?.ok) return null
+    return data
+  }, [])
 
   const setParentPin = useCallback(async (memberId, newPin, oldPin = null) => {
     const { data, error } = await supabase.rpc('set_parent_pin', {
@@ -376,6 +432,7 @@ export function FamilyProvider({ children }) {
       parentAuth,
       parentLogin,
       parentLogout,
+      parentPinStatus,
       setParentPin,
       addMember,
       updateMember,
@@ -398,6 +455,7 @@ export function FamilyProvider({ children }) {
       parentAuth,
       parentLogin,
       parentLogout,
+      parentPinStatus,
       setParentPin,
       addMember,
       updateMember,

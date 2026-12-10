@@ -76,7 +76,7 @@ export default function FamilyMemberManager({ onClose }) {
       } else if (res.error === 'locked') {
         setAuthError('비밀번호 시도 횟수를 초과해 잠시 잠겼어요.')
       } else if (res.error === 'pin_not_set') {
-        setAuthError('PIN 번호가 설정되지 않았어요.')
+        setAuthError('아직 PIN을 정하지 않았어요. 홈에서 “부모로 시작하기”를 눌러 PIN을 먼저 만들어 주세요.')
       } else {
         setAuthError('인증에 실패했어요. 다시 시도해주세요.')
       }
