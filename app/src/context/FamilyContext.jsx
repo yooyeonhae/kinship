@@ -25,36 +25,41 @@ function readParentAuth() {
 // 구버전 함수가 남아 있는 DB에서도 바로 고쳐지도록, 가족을 만든 직후 빠진 띠를 채워 넣는다.
 // 이미 저장되어 있다면 읽어보기만 하고 아무것도 쓰지 않는다.
 async function fillMissingAvatars(familyId, drafts) {
-  const wanted = drafts.filter((m) => m.avatar)
-  if (!wanted.length) return
+  try {
+    const wanted = drafts.filter((m) => m.avatar)
+    if (!wanted.length) return
 
-  setIdentity({ familyId, memberId: null, parentToken: null })
-  const { data: rows, error } = await supabase
-    .from('members')
-    .select('member_id, name, role, avatar')
-    .eq('family_id', familyId)
-    .order('created_at')
-    .order('member_id')
-  if (error || !rows?.length) return
-  if (!rows.some((row) => !row.avatar)) return
+    setIdentity({ familyId, memberId: null, parentToken: null })
+    const { data: rows, error } = await supabase
+      .from('members')
+      .select('member_id, name, role, avatar')
+      .eq('family_id', familyId)
+      .order('created_at')
+      .order('member_id')
+    if (error || !rows?.length) return
+    if (!rows.some((row) => !row.avatar)) return
 
-  // 새 가족에는 아직 PIN이 없으므로 부모는 is_parent() 권한을 갖는다(첫 부모와 같은 조건).
-  const acting = rows.find((row) => row.role === 'parent')
-  if (!acting) return
-  setIdentity({ familyId, memberId: acting.member_id, parentToken: null })
+    // 새 가족에는 아직 PIN이 없으므로 부모는 is_parent() 권한을 갖는다(첫 부모와 같은 조건).
+    const acting = rows.find((row) => row.role === 'parent')
+    if (!acting) return
+    setIdentity({ familyId, memberId: acting.member_id, parentToken: null })
 
-  // 이름·역할은 같고 띠만 빠진 구성원을 초안과 짝지어 채운다.
-  const pool = [...wanted]
-  for (const row of rows.filter((r) => !r.avatar)) {
-    const idx = pool.findIndex((d) => d.name === row.name && d.role === row.role)
-    if (idx === -1) continue
-    const [draft] = pool.splice(idx, 1)
-    await supabase.rpc('update_family_member', {
-      p_member_id: row.member_id,
-      p_name: row.name,
-      p_role: row.role,
-      p_avatar: draft.avatar,
-    })
+    // 이름·역할은 같고 띠만 빠진 구성원을 초안과 짝지어 채운다.
+    const pool = [...wanted]
+    for (const row of rows.filter((r) => !r.avatar)) {
+      const idx = pool.findIndex((d) => d.name === row.name && d.role === row.role)
+      if (idx === -1) continue
+      const [draft] = pool.splice(idx, 1)
+      await supabase.rpc('update_family_member', {
+        p_member_id: row.member_id,
+        p_name: row.name,
+        p_role: row.role,
+        p_avatar: draft.avatar,
+      })
+    }
+  } catch {
+    // 띠를 채우지 못해도 가족은 이미 만들어졌다. 여기서 실패를 던지면
+    // 온보딩이 '가족 생성 실패'로 보이고, 다시 시도하면 이름 중복에 걸린다.
   }
 }
 
