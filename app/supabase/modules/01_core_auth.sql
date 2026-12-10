@@ -189,6 +189,7 @@ DROP FUNCTION IF EXISTS create_family(TEXT, JSONB) CASCADE;
 DROP FUNCTION IF EXISTS set_parent_pin(UUID, TEXT, TEXT) CASCADE;
 DROP FUNCTION IF EXISTS set_parent_pin(UUID, UUID, TEXT) CASCADE;
 DROP FUNCTION IF EXISTS parent_login(UUID, TEXT) CASCADE;
+DROP FUNCTION IF EXISTS parent_pin_status(UUID) CASCADE;
 DROP FUNCTION IF EXISTS parent_logout() CASCADE;
 DROP FUNCTION IF EXISTS family_setting_int(TEXT, INTEGER) CASCADE;
 
@@ -220,8 +221,11 @@ BEGIN
   INSERT INTO families (family_id, name) VALUES (v_family_id, trim(p_name));
 
   FOR v_m IN SELECT * FROM jsonb_array_elements(p_members) LOOP
-    INSERT INTO members (family_id, name, role)
-      VALUES (v_family_id, trim(v_m ->> 'name'), v_m ->> 'role');
+    -- 온보딩에서 고른 띠(avatar)를 함께 저장한다. 이 값이 빠지면 홈·PIN 화면은
+    -- fallbackCharacter()의 이름 해시로 그려서, 고른 띠와 다른 동물이 보인다.
+    INSERT INTO members (family_id, name, role, avatar)
+      VALUES (v_family_id, trim(v_m ->> 'name'), v_m ->> 'role',
+              nullif(trim(coalesce(v_m ->> 'avatar', '')), ''));
     v_count := v_count + 1;
   END LOOP;
 
@@ -336,6 +340,38 @@ BEGIN
     RETURNING token INTO v_token;
 
   RETURN json_build_object('ok', true, 'token', v_token, 'member_id', p_member_id, 'expires_at', v_expires);
+END $$;
+
+-- (3-1) 부모 PIN 상태 조회 RPC
+-- 부모 화면에 들어가기 전에 "이 사람은 아직 PIN을 정하지 않았다"를 알려주기 위한 읽기 전용 함수.
+-- PIN 해시는 절대 돌려주지 않고, 있는지/없는지와 잠김 시각만 알려준다.
+-- parent_login()으로 확인하면 틀린 PIN 한 번이 실패 횟수로 쌓이므로 대신 이 함수를 쓴다.
+CREATE OR REPLACE FUNCTION parent_pin_status(p_member_id UUID)
+RETURNS JSON
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, extensions AS $$
+DECLARE
+  v_family UUID := current_family_id();
+  v_rec parent_pins;
+BEGIN
+  IF v_family IS NULL THEN
+    RETURN json_build_object('ok', false, 'error', 'family_required');
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM members m
+    WHERE m.member_id = p_member_id AND m.family_id = v_family AND m.role = 'parent'
+  ) THEN
+    RETURN json_build_object('ok', false, 'error', 'not_a_parent');
+  END IF;
+
+  SELECT * INTO v_rec FROM parent_pins WHERE member_id = p_member_id;
+
+  RETURN json_build_object(
+    'ok', true,
+    'has_pin', v_rec.member_id IS NOT NULL,
+    'locked_until', v_rec.locked_until,
+    -- 다른 부모가 이미 PIN을 정해 두었다면 이 부모는 새로 만들 수 없다(parent_auth_required).
+    'family_has_pin', EXISTS (SELECT 1 FROM parent_pins p WHERE p.family_id = v_family)
+  );
 END $$;
 
 -- (4) 부모 로그아웃 RPC

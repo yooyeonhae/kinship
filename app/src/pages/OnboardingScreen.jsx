@@ -34,7 +34,7 @@ const TAB_GUIDE = [
     emoji: '⛺',
     label: '아지트',
     who: '모두',
-    desc: '가족끼리 이야기 나누고 간단한 turn제 게임을 즐기는 공간이에요.',
+    desc: '가족끼리 이야기 나누고 간단한 턴제 게임을 즐기는 공간이에요.',
   },
 ]
 
@@ -56,7 +56,7 @@ function TabGuide() {
   return (
     <div className="mt-10 pt-8 border-t border-border">
       <p className="font-display font-bold text-label tracking-wide text-foreground-muted mb-1">앱 안내</p>
-      <h2 className="font-display font-extrabold text-[19px] mb-1">우리가족 올인원은 이렇게 써요</h2>
+      <h2 className="font-display font-extrabold text-[19px] mb-1">우리 가족 올인원은 이렇게 써요</h2>
       <p className="text-foreground-muted text-[13px] leading-[20px] mb-4">
         아래 다섯 개 탭이 화면 맨 아래에 항상 떠 있어요. 가족 구성원마다 볼 수 있는 내용이 조금씩 달라요.
       </p>
@@ -181,7 +181,6 @@ function OnboardingScreen() {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center px-6 py-10">
         <div className="w-full max-w-md">
-          <span className="inline-block w-3 h-3 rounded-full bg-accent mb-3" aria-hidden="true"></span>
           <h1 className="font-display font-extrabold text-display">가족이 만들어졌어요</h1>
           <p className="text-foreground-muted text-body mt-2">
             아이 휴대폰에서는 아래 <strong>QR</strong>만 찍으면 바로 들어와요. 한 번 들어오면 그 기기에 저장돼서 다음부터는
@@ -214,7 +213,6 @@ function OnboardingScreen() {
     <div className="min-h-screen bg-background text-foreground flex items-center justify-center px-6 py-10">
       <div className="w-full max-w-md">
         <div className="mb-6">
-          <span className="inline-block w-3 h-3 rounded-full bg-accent mb-3" aria-hidden="true"></span>
           <h1 className="font-display font-extrabold text-display">우리 가족을 알려주세요</h1>
           <p className="text-foreground-muted text-body mt-2">
             처음이라면 가족을 새로 만들고, 이미 만든 가족이 있다면 가족 코드로 이어서 쓸 수 있어요.

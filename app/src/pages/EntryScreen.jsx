@@ -25,7 +25,6 @@ function EntryScreen() {
   return (
     <>
       <div className="mb-8">
-        <span className="inline-block w-3 h-3 rounded-full bg-accent mb-3" aria-hidden="true"></span>
         <h1 className="font-display font-extrabold text-display">누가 확인할까요?</h1>
         <p className="text-foreground-muted text-body mt-2">
           이름을 누르면 그 사람에게 필요한 화면으로 바로 이동해요.

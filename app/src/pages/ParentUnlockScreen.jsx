@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useFamily } from '../context/FamilyContext'
 import { characterOf } from '../lib/avatars'
@@ -34,7 +34,7 @@ function PinInput({ value, onChange, label, autoFocus }) {
 
 function ParentUnlockScreen() {
   const { memberId } = useParams()
-  const { members, parentLogin, setParentPin, setCurrentMember } = useFamily()
+  const { members, parentLogin, parentPinStatus, setParentPin, setCurrentMember } = useFamily()
   const navigate = useNavigate()
 
   const parent = members.find((m) => m.member_id === memberId && m.role === 'parent')
@@ -47,6 +47,31 @@ function ParentUnlockScreen() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [locked, setLocked] = useState(null)
+  // null: 아직 모르거나(조회 함수가 DB에 없음) 확인 실패
+  const [pinStatus, setPinStatus] = useState(null)
+
+  const parentMemberId = parent?.member_id
+
+  // 화면에 들어오자마자 "이 사람은 PIN을 정한 적이 있는지" 물어본다.
+  // 없으면 입력칸부터 보여주지 않고 바로 '만들기'로 안내한다 — 처음 쓰는 사람은
+  // 무슨 번호를 넣어야 하는지 모르는 채 입력 화면에서 막하다.
+  useEffect(() => {
+    if (!parentMemberId) return
+    let alive = true
+    parentPinStatus(parentMemberId).then((res) => {
+      if (!alive || !res) return
+      setPinStatus(res)
+      if (res.locked_until && new Date(res.locked_until).getTime() > Date.now()) {
+        setLocked(res.locked_until)
+        setMessage(`너무 여러 번 틀렸어요. ${formatLockedUntil(res.locked_until)} 이후에 다시 시도할 수 있어요.`)
+        return
+      }
+      if (!res.has_pin && !res.family_has_pin) setMode('create')
+    })
+    return () => {
+      alive = false
+    }
+  }, [parentMemberId, parentPinStatus])
 
   if (!parent) {
     return (
@@ -146,7 +171,7 @@ function ParentUnlockScreen() {
           </h1>
           <p className="text-foreground-muted text-body mt-2">
             {mode === 'create'
-              ? '아이가 부모 화면을 실수로 바꾸지 않도록, 숫자 4자리 PIN을 정해주세요.'
+              ? '아이가 부모 화면을 실수로 바꾸지 않도록, 숫자 4자리 PIN을 정해주세요. 다음부터는 이 PIN으로 들어와요.'
               : '부모 화면에 들어가려면 PIN이 필요해요.'}
           </p>
         </div>
@@ -163,20 +188,49 @@ function ParentUnlockScreen() {
             >
               {busy ? '만드는 중...' : 'PIN 만들고 시작하기'}
             </button>
-          </form>
-        ) : (
-          <form onSubmit={handleEnter} className="flex flex-col gap-4">
-            <PinInput label="PIN" value={pin} onChange={setPin} autoFocus />
-            {message && <p className={`text-[13px] ${locked ? 'text-destructive' : 'text-accent'}`}>{message}</p>}
             <button
-              type="submit"
-              disabled={busy || !!locked}
-              className="bg-secondary-dark text-on-secondary border-2 border-foreground rounded-md shadow-sticker py-4 flex items-center justify-center gap-2 font-display font-bold text-[17px] active:translate-x-1 active:translate-y-1 active:shadow-none transition-all duration-150 disabled:opacity-60"
+              type="button"
+              onClick={() => {
+                setMode('enter')
+                setMessage('')
+                setPin('')
+                setPin2('')
+              }}
+              className="w-full text-center text-[13px] font-display font-bold text-foreground-muted active:scale-95 transition duration-150"
             >
-              {busy ? '확인 중...' : '들어가기'}
-              <i className="ph-bold ph-arrow-right text-lg" aria-hidden="true"></i>
+              이미 PIN이 있어요
             </button>
           </form>
+        ) : (
+          <>
+            <form onSubmit={handleEnter} className="flex flex-col gap-4">
+              <PinInput label="PIN" value={pin} onChange={setPin} autoFocus />
+              {message && <p className={`text-[13px] ${locked ? 'text-destructive' : 'text-accent'}`}>{message}</p>}
+              <button
+                type="submit"
+                disabled={busy || !!locked}
+                className="bg-secondary-dark text-on-secondary border-2 border-foreground rounded-md shadow-sticker py-4 flex items-center justify-center gap-2 font-display font-bold text-[17px] active:translate-x-1 active:translate-y-1 active:shadow-none transition-all duration-150 disabled:opacity-60"
+              >
+                {busy ? '확인 중...' : '들어가기'}
+                <i className="ph-bold ph-arrow-right text-lg" aria-hidden="true"></i>
+              </button>
+            </form>
+
+            {/* PIN을 정한 적이 없는 부모는 여기서 막한다. 조회가 안 되는 환경에서도
+                한 번 누르면 만들기 화면으로 갈 수 있게 출구를 둔다. */}
+            {!locked && pinStatus?.has_pin !== true && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('create')
+                  setMessage('')
+                }}
+                className="mt-5 w-full text-center text-[13px] font-display font-bold text-primary active:scale-95 transition duration-150"
+              >
+                {pinStatus ? 'PIN을 처음 정하시나요? PIN 만들기' : '아직 PIN을 정하지 않았다면 PIN 만들기'}
+              </button>
+            )}
+          </>
         )}
       </div>
     </div>

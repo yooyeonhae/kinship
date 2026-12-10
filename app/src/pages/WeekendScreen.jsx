@@ -156,11 +156,6 @@ function WeekendScreen() {
     setWishes((prev) => prev.filter((w) => w.id !== id))
   }
 
-  // 관광공사에서 받아온 항목은 원본을 지울 수 없으니 목록에서만 감춘다.
-  function removeTourItem(id) {
-    setTourItems((prev) => prev.filter((a) => a.id !== id))
-  }
-
   return (
     <>
       <div className="relative mb-5">
@@ -412,14 +407,9 @@ function WeekendScreen() {
                     <i className="ph-bold ph-magnifying-glass text-xs"></i>네이버에서 자세히 보기
                   </span>
                 </a>
-                <button
-                  type="button"
-                  onClick={() => removeTourItem(a.id)}
-                  className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 active:scale-90 transition duration-150"
-                  aria-label={`${a.title} 삭제`}
-                >
-                  <i className="ph-bold ph-trash text-base text-foreground-muted"></i>
-                </button>
+                {/* 관광공사 공공 데이터는 가족이 가진 목록이 아니다. 지워도 되살아나는
+                    남의 데이터라서 카드에 삭제 버튼을 두지 않는다. 삭제는 가족이 직접
+                    추가한 "가고 싶은 곳"에만 있다. */}
               </div>
             )
           })
